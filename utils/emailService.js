@@ -113,7 +113,8 @@ export const sendOrderConfirmationEmail = (email, name, order) => {
               <h2>Order Summary</h2>
               <table>
                 ${itemRows}
-                <tr><td class="label">Delivery Charge</td><td class="value">Rs.50</td></tr>
+                <tr><td class="label">Delivery</td><td class="value">${order.deliveryFee ? `Rs.${order.deliveryFee}` : 'FREE'}</td></tr>
+                <tr><td class="label">Payment</td><td class="value">${order.paymentMethod === 'COD' ? 'Cash on Delivery' : order.paymentMethod}</td></tr>
                 <tr><td class="label" style="color:#c9a84c;font-weight:bold;">Total</td><td class="value" style="color:#c9a84c;font-weight:bold;">Rs.${order.amount}</td></tr>
               </table>
             </div>
@@ -125,7 +126,7 @@ export const sendOrderConfirmationEmail = (email, name, order) => {
               Phone: ${order.address.phone}</p>
             </div>
             <div style="text-align:center;">
-              <a href="https://www.VIBECULTURE.store/orders" class="btn">Track My Order</a>
+              <a href="https://www.vibeculture.in/orders" class="btn">Track My Order</a>
             </div>
         `)
     )
@@ -159,7 +160,7 @@ export const sendOrderStatusEmail = (email, name, order) => {
               <p class="text-muted">Amount: <strong style="color:#c9a84c;">Rs.${order.amount}</strong></p>
             </div>
             <div style="text-align:center;">
-              <a href="https://www.VIBECULTURE.store/orders" class="btn">View Order Details</a>
+              <a href="https://www.vibeculture.in/orders" class="btn">View Order Details</a>
             </div>
             <p class="text-muted" style="margin-top:24px;">Questions? Contact us at <a href="mailto:support@VIBECULTURE.store" style="color:#c9a84c;">support@VIBECULTURE.store</a></p>
         `)
@@ -182,7 +183,30 @@ export const sendPaymentSuccessEmail = (email, name, order) => send(
           <p class="text-muted">Amount Paid: <strong style="color:#10b981;">Rs.${order.amount}</strong></p>
         </div>
         <div style="text-align:center;">
-          <a href="https://www.VIBECULTURE.store/orders" class="btn">View My Orders</a>
+          <a href="https://www.vibeculture.in/orders" class="btn">View My Orders</a>
         </div>
     `)
 )
+
+
+// Alert to the store owner for every new order, so none are missed
+export const sendNewOrderAlert = (order) => {
+    const to = process.env.ORDER_ALERT_EMAIL || process.env.EMAIL_USER
+    if (!to) return Promise.resolve()
+    const a = order.address || {}
+    const itemRows = order.items.map(item =>
+        `<tr><td class="label">${item.name}${item.size && item.size !== '0' ? ` (${item.size})` : ''}</td><td class="value">x${item.quantity} &nbsp;&bull;&nbsp; Rs.${item.price}</td></tr>`
+    ).join('')
+    return send(
+        to,
+        `New order Rs.${order.amount} - ${order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Paid online'} - #${order._id.toString().slice(-6).toUpperCase()}`,
+        baseTemplate(`
+            <h1>New order received</h1>
+            <p class="text">${a.firstName || ''} ${a.lastName || ''} &bull; ${a.phone || ''} &bull; ${a.email || ''}</p>
+            <div class="card"><table>${itemRows}
+              <tr><td class="label" style="color:#c9a84c;font-weight:bold;">Total</td><td class="value" style="color:#c9a84c;font-weight:bold;">Rs.${order.amount}</td></tr>
+            </table></div>
+            <div class="card"><p class="text-muted">${a.street || ''}, ${a.city || ''}, ${a.state || ''} - ${a.zipcode || ''}</p></div>
+        `)
+    )
+}

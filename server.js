@@ -14,6 +14,7 @@ import headerRouter from './routes/headerRoute.js'
 import bannerRouter from './routes/bannerRoute.js'
 import aboutRouter from './routes/aboutRoute.js'
 import { getSitemap } from './controllers/productController.js'
+import { getProductFeed, getLlmsTxt } from './controllers/seoController.js'
 
 // App Config
 const app = express()
@@ -28,6 +29,8 @@ app.use(cors({ allowedHeaders: ['Content-Type', 'token', 'admintoken'] }))
 
 // public sitemap route (no auth)
 app.get('/sitemap.xml', getSitemap)
+app.get('/feed.xml', getProductFeed)   // Google Merchant Center (free Shopping listings)
+app.get('/llms.txt', getLlmsTxt)       // summary for AI assistants / answer engines
 
 // api endpoints
 app.use('/api/user',userRouter)

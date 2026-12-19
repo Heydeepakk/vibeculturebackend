@@ -117,7 +117,7 @@ const getAdminDeliveryCharges = async (req, res) => {
 
 const getDeliveryCharges = async (req, res) => {
   try {
-    const { cartAmount } = req.body;
+    const cartAmount = Number(req.body.cartAmount) || 0;
 
     const rule = await DeliveryChargesModel
       .findOne({ minAmount: { $gte: cartAmount } })
@@ -161,4 +161,15 @@ const deleteDeliveryCharge = async (req, res) => {
   }
 };
 
-export { addToCart, updateCart, getUserCart, addDeliveryCharge, getAdminDeliveryCharges, getDeliveryCharges, deleteDeliveryCharge }
+// public: the storefront uses these to show "add ₹X more for free delivery"
+const getDeliveryRules = async (req, res) => {
+  try {
+    const rules = await DeliveryChargesModel.find({}, 'minAmount deliveryCharge').sort({ minAmount: 1 }).lean();
+    const freeAbove = rules.length ? Math.max(...rules.map(r => r.minAmount)) : 0;
+    res.json({ success: true, rules, freeAbove });
+  } catch (error) {
+    res.json({ success: false, message: error.message });
+  }
+};
+
+export { getDeliveryRules, addToCart, updateCart, getUserCart, addDeliveryCharge, getAdminDeliveryCharges, getDeliveryCharges, deleteDeliveryCharge }

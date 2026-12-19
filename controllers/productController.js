@@ -1,5 +1,13 @@
 import { v2 as cloudinary } from "cloudinary"
 import productModel from "../models/productModel.js"
+import categoryModel from "../models/category/categoryModel.js"
+import { autoSeo, productJsonLd } from "./seoController.js"
+
+const categoryNameOf = async (id) => {
+    if (!id || !/^[0-9a-fA-F]{24}$/.test(String(id))) return ''
+    const c = await categoryModel.findById(id, 'name').lean().catch(() => null)
+    return c?.name || ''
+}
 
 // form fields may arrive as JSON strings (multipart) or as real values (JSON body)
 const parseField = (value, fallback) => {
@@ -43,8 +51,9 @@ const addProduct = async (req, res) => {
             return res.json({ success: false, message: "Front image is required" })
         }
 
-        const seoData = parseField(seo, {})
+        let seoData = parseField(seo, {})
         if (!seoData.slug) seoData.slug = `${slugify(name)}-${Date.now().toString(36)}`
+        seoData = autoSeo(seoData, { name, description, price: Number(price), categoryName: await categoryNameOf(category) })
 
         const productData = {
             name,
@@ -175,7 +184,13 @@ const updateProduct = async (req, res) => {
         if (bestseller !== undefined) updateData.bestseller = bestseller === true || bestseller === "true"
         if (sizes !== undefined) updateData.sizes = parseField(sizes, [])
         if (variants !== undefined) updateData.variants = parseField(variants, [])
-        if (seo !== undefined) updateData.seo = parseField(seo, {})
+        if (seo !== undefined) {
+            // keep the existing slug (links already shared) and fill any blank SEO field
+            const current = await productModel.findById(id, 'seo').lean()
+            const merged = { ...(current?.seo || {}), ...parseField(seo, {}) }
+            if (!merged.slug) merged.slug = current?.seo?.slug || `${slugify(name)}-${Date.now().toString(36)}`
+            updateData.seo = autoSeo(merged, { name, description, price: Number(price), categoryName: await categoryNameOf(category) })
+        }
         if (sideImages !== undefined) updateData.sideImages = cleanSides(parseField(sideImages, {}))
 
         const images = parseImageUrls(imageUrls)
@@ -193,7 +208,7 @@ const updateProduct = async (req, res) => {
 
 const getSitemap = async (req, res) => {
     try {
-        const products = await productModel.find({}, '_id name seo date').lean()
+        const products = await productModel.find({}, '_id name seo date image').lean()
 
         const today = new Date().toISOString().split('T')[0]
         const site = 'https://www.vibeculture.in'
@@ -212,7 +227,9 @@ const getSitemap = async (req, res) => {
                 loc: `${site}/product/` + (p.seo && p.seo.slug ? p.seo.slug : p._id),
                 priority: '0.9',
                 changefreq: 'weekly',
-                lastmod
+                lastmod,
+                images: (p.image || []).slice(0, 4),
+                title: p.name
             }
         })
 
@@ -224,10 +241,11 @@ const getSitemap = async (req, res) => {
             '<lastmod>' + u.lastmod + '</lastmod>' +
             '<changefreq>' + u.changefreq + '</changefreq>' +
             '<priority>' + u.priority + '</priority>' +
+            (u.images || []).map(img => '<image:image><image:loc>' + escapeHtml(img) + '</image:loc><image:title>' + escapeHtml(u.title) + '</image:title></image:image>').join('') +
             '</url>'
         ).join('')
 
-        const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urlTags + '</urlset>'
+        const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + urlTags + '</urlset>'
 
         res.setHeader('Content-Type', 'application/xml')
         res.setHeader('Cache-Control', 'public, max-age=3600')
@@ -320,6 +338,7 @@ const getProductOg = async (req, res) => {
   <meta name="twitter:title" content="${title}" />
   <meta name="twitter:description" content="${description}" />
   <meta name="twitter:image" content="${image}" />
+  <script type="application/ld+json">${JSON.stringify(productJsonLd(product)).replace(/</g, '\\u003c')}</script>
 </head>
 <body>
   <main style="font-family:system-ui,sans-serif;max-width:480px;margin:40px auto;padding:0 16px">
